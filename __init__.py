@@ -1,0 +1,1 @@
+"""AstrBot VCP integration plugin."""

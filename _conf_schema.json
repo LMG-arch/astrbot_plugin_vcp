@@ -1,0 +1,227 @@
+{
+  "connection": {
+    "description": "VCP 远程连接（Tailscale / HTTPS / 本机回环）",
+    "type": "object",
+    "items": {
+      "vcp_url": {
+        "description": "VCP 主服 Memory API 地址",
+        "type": "string",
+        "hint": "支持 https://、本机回环或 Tailscale 私网段 100.64.0.0/10（例如 http://100.64.0.10:6005）。",
+        "default": "http://127.0.0.1:6005"
+      },
+      "human_tool_url": {
+        "description": "VCP HumanTool API 地址",
+        "type": "string",
+        "hint": "支持 https://、本机回环或 Tailscale 私网段 100.64.0.0/10（例如 http://100.64.0.10:6007）。",
+        "default": "http://127.0.0.1:6007"
+      },
+      "memory_token": {
+        "description": "Memory API Token",
+        "type": "string",
+        "hint": "用于调用 /v1/memory/search 的 Bearer Token（日志严格脱敏）。",
+        "default": ""
+      },
+      "human_tool_token": {
+        "description": "HumanTool API Token",
+        "type": "string",
+        "hint": "用于调用 /v1/human/tool 的 Bearer Token（日志严格脱敏）。",
+        "default": ""
+      },
+      "everything_url": {
+        "description": "Everything HTTP 搜索地址（可选）",
+        "type": "string",
+        "hint": "可选，例如 http://100.64.0.10:8025，用于自动探测 VCPToolBox 路径及文件秒搜。",
+        "default": ""
+      },
+      "everything_username": {
+        "description": "Everything HTTP 用户名（可选）",
+        "type": "string",
+        "default": ""
+      },
+      "everything_password": {
+        "description": "Everything HTTP 密码（可选）",
+        "type": "string",
+        "default": ""
+      },
+      "vcp_toolbox_root": {
+        "description": "VCP 宿主机 VCPToolBox 根目录（可选）",
+        "type": "string",
+        "hint": "留空则自动通过 Everything HTTP 或 ServerFileOperator.ListAllowedDirectories 探测。",
+        "default": ""
+      },
+      "frontend_source": {
+        "description": "OneRing 客户端来源标识",
+        "type": "string",
+        "hint": "写入 OneRing 时标记的 frontendSource，用于跨端区分并防自循环回显。",
+        "default": "AstrBot"
+      },
+      "default_user_name": {
+        "description": "默认用户称呼",
+        "type": "string",
+        "hint": "同步至 OneRing 与人设提示词中的用户称呼。",
+        "default": "User"
+      },
+      "request_timeout_seconds": {
+        "description": "HumanTool 调用超时（秒）",
+        "type": "int",
+        "default": 45
+      },
+      "memory_timeout_seconds": {
+        "description": "被动记忆召回超时（秒）",
+        "type": "int",
+        "default": 8
+      }
+    }
+  },
+  "access_and_sessions": {
+    "description": "私人权限与会话绑定",
+    "type": "object",
+    "items": {
+      "default_agent": {
+        "description": "默认 VCP Agent（仅作命令默认参考，未绑定会话不会自动接管）",
+        "type": "string",
+        "default": ""
+      },
+      "session_bindings": {
+        "description": "预设会话绑定（umo -> Agent 名）",
+        "type": "dict",
+        "hint": "也可直接在聊天中使用 /vcp bind <Agent名> 动态绑定。",
+        "default": {}
+      },
+      "allowed_user_ids": {
+        "description": "允许使用 /vcp 管理命令的用户 ID 白名单",
+        "type": "list",
+        "hint": "留空表示不限制特定 ID（若开启 admin_only 则仅管理员可用）。",
+        "default": []
+      },
+      "admin_only": {
+        "description": "仅管理员可执行 /vcp 绑定与维护命令",
+        "type": "bool",
+        "default": false
+      },
+      "sync_persona_manager": {
+        "description": "绑定时同步写入 AstrBot 原生 persona_manager",
+        "type": "bool",
+        "hint": "创建/更新 [VCP]<AgentName> 人格并绑定到会话，让后台定时插件也能直接使用 VCP 人设。",
+        "default": true
+      }
+    }
+  },
+  "memory_and_gates": {
+    "description": "双轨记忆与四总闸兼容",
+    "type": "object",
+    "items": {
+      "enable_passive_recall": {
+        "description": "启用对话前自动双轨记忆召回",
+        "type": "bool",
+        "default": true
+      },
+      "enable_onering_delta": {
+        "description": "启用 OneRing 跨端增量注入",
+        "type": "bool",
+        "default": true
+      },
+      "enable_onering_sync": {
+        "description": "启用对话后自动同步至 OneRing",
+        "type": "bool",
+        "default": true
+      },
+      "prefix_cache_friendly": {
+        "description": "前缀缓存友好注入（TextPart 尾注）",
+        "type": "bool",
+        "hint": "将每轮动态变化的记忆/OneRing 块挂载到本轮用户消息末尾，保持 system_prompt 静态前缀稳定。",
+        "default": true
+      },
+      "recall_max_chars": {
+        "description": "单轮被动召回最大字符数",
+        "type": "int",
+        "default": 6000
+      },
+      "recall_k": {
+        "description": "降级 RiverMemo 召回条数 k",
+        "type": "int",
+        "default": 5
+      },
+      "onering_read_limit": {
+        "description": "OneRing 跨端增量读取条数",
+        "type": "int",
+        "default": 8
+      },
+      "state_delta_capture": {
+        "description": "总闸 2：前后夹击捕获其他插件注入的日常/情绪/日程增量",
+        "type": "bool",
+        "default": true
+      },
+      "proactive_send_capture": {
+        "description": "总闸 3：非侵入旁路捕获其他插件主动发送的消息",
+        "type": "bool",
+        "default": true
+      },
+      "sync_command_plugins": {
+        "description": "总闸 4：同步非 LLM 斜杠指令插件的输出摘要至 OneRing",
+        "type": "bool",
+        "default": false
+      },
+      "enable_companion_bridge": {
+        "description": "自动对接 astrbot_plugin_private_companion (companion.external-memory.v1)",
+        "type": "bool",
+        "default": true
+      },
+      "enable_timeline_recall": {
+        "description": "启用 VCPTimeLine 时间线原生召回（与 MetaV3 / TDB 协同）",
+        "type": "bool",
+        "default": true
+      },
+      "onering_bootstrap_limit": {
+        "description": "新会话首轮预热注入的跨端 OneRing 条数",
+        "type": "int",
+        "hint": "切换端首轮自动带入 OneRing 短期摘要与最近 N 条其他端对话，实现 VCPChat 级无缝衔接（0 表示仅记水位线不注入）。",
+        "default": 3
+      },
+      "smart_recall_filter": {
+        "description": "智能查询增强与短寒暄降噪",
+        "type": "bool",
+        "hint": "对“嗯/好的/哈哈”等纯寒暄跳过重型 RAG 召回；对“继续/展开说说”等短指代自动拼接上文主题检索。",
+        "default": true
+      }
+    }
+  },
+  "tools": {
+    "description": "LLM 工具开关",
+    "type": "object",
+    "items": {
+      "enable_search_files_tool": {
+        "description": "启用 vcp_search_files 文件搜索工具",
+        "type": "bool",
+        "default": true
+      },
+      "enable_projectforge_tool": {
+        "description": "启用 vcp_projectforge V工程工具（日常聊天建议关闭省 Token）",
+        "type": "bool",
+        "default": false
+      }
+    }
+  },
+  "file_watchers": {
+    "description": "通用后台静默文件/JSONL 增量订阅规则",
+    "type": "object",
+    "items": {
+      "enabled": {
+        "description": "启用后台静默文件增量同步",
+        "type": "bool",
+        "default": false
+      },
+      "poll_interval_seconds": {
+        "description": "轮询间隔（秒）",
+        "type": "int",
+        "default": 60
+      },
+      "rules": {
+        "description": "订阅规则列表（每项为 JSON 字符串或对象，含 path/format/agent_name/label）",
+        "type": "list",
+        "hint": "示例：{\"path\": \"/path/to/plugin_diary.jsonl\", \"format\": \"jsonl\", \"agent_name\": \"Jinghong\", \"label\": \"外部日记\"}",
+        "default": []
+      }
+    }
+  }
+}

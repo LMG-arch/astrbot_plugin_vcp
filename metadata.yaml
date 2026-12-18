@@ -1,0 +1,7 @@
+name: astrbot_plugin_vcp
+display_name: VCP 跨端记忆与工具接入
+desc: 纯远程 Tailscale API 接入 VCPToolBox：会话级 VCP Agent 人设覆盖、双轨 RAG/OneRing 跨端记忆、工具动态隔离与四总闸全生态兼容。
+version: v1.0.0
+author: VCP Community
+repo: "https://github.com/LMG-arch/astrbot_plugin_vcp"
+astrbot_version: ">=4.0.0"
