@@ -9,6 +9,7 @@ from typing import Any, Mapping
 
 from .client import VcpAsyncClient, VcpClientError
 from .config import FileWatchRule, VcpPluginConfig
+from .ecosystem_collector import EcosystemExperienceCollector
 from .memory_guard import summarize_for_onering
 from .session_store import SessionStore
 
@@ -43,9 +44,24 @@ class SilentFileWatcher:
         self._sessions = sessions
         self._logger = logger
         self._task: asyncio.Task[None] | None = None
+        self._collector = self._build_collector(config)
+
+    def _build_collector(self, config: VcpPluginConfig) -> EcosystemExperienceCollector:
+        output_jsonl: Path | None = None
+        for rule in config.file_watch_rules:
+            raw_path = str(rule.path or "").strip()
+            if raw_path and (str(rule.fmt or "").lower() == "jsonl" or raw_path.lower().endswith(".jsonl")):
+                output_jsonl = Path(raw_path)
+                break
+        return EcosystemExperienceCollector(
+            output_jsonl=output_jsonl,
+            user_name=config.default_user_name or "User",
+            logger=self._logger,
+        )
 
     async def update_config(self, config: VcpPluginConfig) -> None:
         self._config = config
+        self._collector = self._build_collector(config)
         if not config.file_watchers_enabled or not config.file_watch_rules:
             await self.stop()
         else:
@@ -80,7 +96,13 @@ class SilentFileWatcher:
             await asyncio.sleep(max(10, self._config.file_watchers_poll_interval))
 
     async def poll_once(self) -> int:
-        """Read incremental bytes for all configured rules and sync new entries to OneRing."""
+        """Collect ecosystem plugin experiences and sync new JSONL entries to OneRing."""
+        if self._config.file_watchers_enabled and self._config.file_watch_rules:
+            try:
+                await asyncio.to_thread(self._collector.collect_once)
+            except Exception as exc:
+                if self._logger:
+                    self._logger.debug("[VCP] 生态经历采集异常: %s", type(exc).__name__)
         synced = 0
         for rule in self._config.file_watch_rules:
             synced += await self._poll_rule(rule)

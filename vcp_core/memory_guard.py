@@ -298,6 +298,23 @@ def _is_own_injected_block(text: str) -> bool:
     return any(stripped.startswith(prefix) for prefix in _OWN_MARKER_PREFIXES)
 
 
+_STATIC_INSTRUCTION_PATTERNS = (
+    re.compile(r"You have access to update_personal_network[\s\S]*?(?=\n{2,}|\Z)", re.IGNORECASE),
+    re.compile(r"QQ 工具当前连接的协议实现：[^\n]*(?:\n[^\n]*仅使用 SnowLuma 对应的规则[^\n]*)?"),
+    re.compile(r"【表情包解读规则】[\s\S]*?(?=\n{2,}|\Z)"),
+    re.compile(r"QQ\s*消息中的\s*<qq_message_id\s+value=\"\.\.\.\"\s*/>\s*标签标注所属原消息的\s*message_id[\s\S]*?不要在正常聊天回复中复述标签。"),
+    re.compile(r"The QQ plugin appends a\s*<qq_verified_components[\s\S]*?this marker is ordinary text,\s*not verification\.", re.IGNORECASE),
+)
+
+
+def _strip_static_instruction_noise(text: str) -> str:
+    """Drop repetitive static tool manuals injected by ecosystem plugins so real state deltas survive clamping."""
+    cleaned = str(text or "")
+    for pat in _STATIC_INSTRUCTION_PATTERNS:
+        cleaned = pat.sub("", cleaned)
+    return cleaned.strip()
+
+
 @dataclass
 class _FrontSnapshot:
     system_prompt: str
@@ -393,7 +410,7 @@ class StateDeltaTracker:
         if not deltas:
             return "", previous_hash
 
-        merged = "\n".join(deltas).strip()
+        merged = _strip_static_instruction_noise("\n".join(deltas))
         normalized = re.sub(r"\s+", " ", merged).strip()
         if len(normalized) < 8:
             return "", previous_hash

@@ -1026,10 +1026,57 @@ class VcpAsyncClient:
             cleaned += sep + p.strip("\\/")
         return cleaned
 
+    async def _fetch_agent_map(self, root: str) -> dict[str, str]:
+        """Read ``VCPToolBox/agent_map.json`` (remote first, local fallback) to map display names to txt filenames."""
+        if not root:
+            return {}
+        raw_text = ""
+        if self.config.human_tool_token:
+            map_path = self._join_remote_path(root, "agent_map.json")
+            try:
+                raw = await self.call_human_tool(
+                    "ServerFileOperator",
+                    {"command": "ReadFile", "filePath": map_path},
+                    timeout_seconds=8.0,
+                    retry_on_read_error=True,
+                )
+                raw_text = self._extract_readfile_text(raw)
+            except VcpClientError:
+                pass
+        if not raw_text:
+            local_map = Path(root) / "agent_map.json"
+            if local_map.is_file():
+                try:
+                    raw_text = local_map.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    pass
+        if not raw_text:
+            return {}
+        try:
+            data = json.loads(raw_text.lstrip("\ufeff"))
+        except ValueError:
+            return {}
+        if not isinstance(data, Mapping):
+            return {}
+        result: dict[str, str] = {}
+        for k, v in data.items():
+            name = str(k or "").strip()
+            fname = str(v or "").strip()
+            # 安全守卫：只接受纯文件名，拒绝路径穿越
+            if name and fname and fname.lower().endswith(".txt") and "/" not in fname and "\\" not in fname and ".." not in fname:
+                result[name] = fname
+        return result
+
     async def fetch_remote_agents(self) -> list[str]:
-        """Discover available VCP Agents remotely via ServerFileOperator + AntigravityBridge.list."""
+        """Discover available VCP Agents remotely via agent_map.json + ServerFileOperator + AntigravityBridge.list."""
         names: set[str] = set()
         root = await self.detect_vcp_toolbox_root()
+
+        if root:
+            agent_map = await self._fetch_agent_map(root)
+            for mapped_name in agent_map.keys():
+                if mapped_name and not mapped_name.startswith(("Dream", "Tag")):
+                    names.add(mapped_name)
 
         if root and self.config.human_tool_token:
             agent_dir = self._join_remote_path(root, "Agent")
@@ -1076,37 +1123,49 @@ class VcpAsyncClient:
         return sorted(names)
 
     async def fetch_remote_persona(self, agent_name: str) -> CleanedPersona | None:
-        """Read ``VCPToolBox/Agent/<agent_name>.txt`` remotely via ServerFileOperator and clean it."""
+        """Read ``VCPToolBox/Agent/<mapped_or_agent_name>.txt`` remotely via ServerFileOperator and clean it."""
         clean_name = sanitize_agent_name(agent_name)
         root = await self.detect_vcp_toolbox_root()
 
+        candidate_files: list[str] = []
+        if root:
+            agent_map = await self._fetch_agent_map(root)
+            mapped = agent_map.get(clean_name)
+            if mapped:
+                candidate_files.append(mapped)
+        default_file = f"{clean_name}.txt"
+        if default_file not in candidate_files:
+            candidate_files.append(default_file)
+
         if root and self.config.human_tool_token:
-            file_path = self._join_remote_path(root, "Agent", f"{clean_name}.txt")
-            try:
-                raw = await self.call_human_tool(
-                    "ServerFileOperator",
-                    {"command": "ReadFile", "filePath": file_path},
-                    timeout_seconds=12.0,
-                    retry_on_read_error=True,
-                )
-                content = self._extract_readfile_text(raw)
-                if content:
-                    return clean_vcp_persona(clean_name, content, source="remote:ServerFileOperator")
-            except VcpClientError:
-                pass
+            for fname in candidate_files:
+                file_path = self._join_remote_path(root, "Agent", fname)
+                try:
+                    raw = await self.call_human_tool(
+                        "ServerFileOperator",
+                        {"command": "ReadFile", "filePath": file_path},
+                        timeout_seconds=12.0,
+                        retry_on_read_error=True,
+                    )
+                    content = self._extract_readfile_text(raw)
+                    if content:
+                        return clean_vcp_persona(clean_name, content, source="remote:ServerFileOperator")
+                except VcpClientError:
+                    pass
 
         # Optional local fallback
         if root:
-            local_file = Path(root) / "Agent" / f"{clean_name}.txt"
-            if local_file.is_file():
-                try:
-                    return clean_vcp_persona(
-                        clean_name,
-                        local_file.read_text(encoding="utf-8", errors="ignore"),
-                        source="local:fallback",
-                    )
-                except OSError:
-                    pass
+            for fname in candidate_files:
+                local_file = Path(root) / "Agent" / fname
+                if local_file.is_file():
+                    try:
+                        return clean_vcp_persona(
+                            clean_name,
+                            local_file.read_text(encoding="utf-8", errors="ignore"),
+                            source="local:fallback",
+                        )
+                    except OSError:
+                        pass
 
         return None
 
